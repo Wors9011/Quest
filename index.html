@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Квест по Владивостоку</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --sea:#12333f; --paper:#f5f7f6; --buoy:#d8392b; --ink:#1b2a30; }
+  html, body { height:100%; margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); }
+  #app { display:flex; flex-direction:column; height:100%; }
+  header { background:var(--sea); color:#fff; padding:10px 14px; font-weight:600; font-size:17px; }
+  header small { font-weight:400; opacity:.75; margin-left:8px; font-size:13px; }
+  #map { flex:1; min-height:0; }
+  #chips { display:flex; gap:6px; overflow-x:auto; padding:8px 10px; background:var(--paper); border-top:1px solid #cfd8d6; }
+  #chips button { flex:none; width:36px; height:36px; border-radius:50%; border:2px solid var(--sea); background:#fff; color:var(--sea); font-weight:700; font-size:14px; cursor:pointer; }
+  #chips button:focus-visible, .leaflet-container a:focus-visible { outline:3px solid var(--buoy); outline-offset:2px; }
+  .pin { width:34px; height:34px; border-radius:50%; background:var(--buoy); color:#fff; border:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.4); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; }
+  .leaflet-control-attribution { font-size:10px; opacity:.75; }
+  #game { position:fixed; inset:0; z-index:2000; background:var(--paper); }
+  #game[hidden] { display:none; }
+  #gf { width:100%; height:100%; border:0; }
+  .btns { display:flex; gap:8px; margin-top:10px; }
+  .btn { flex:1; padding:9px 0; border-radius:18px; border:2px solid var(--sea); background:#fff; color:var(--sea); font:inherit; font-weight:600; cursor:pointer; }
+  .btn.yes { background:var(--buoy); border-color:var(--buoy); color:#fff; }
+  .popup h3 { margin:0 0 4px; font-size:16px; }
+  .popup p { margin:0; font-size:14px; line-height:1.4; }
+  @media (prefers-color-scheme: dark) { #chips { background:#0e2229; border-color:#24424b; } #chips button { background:#12333f; color:#fff; border-color:#7fb0bd; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>Квест по Владивостоку <small>11 мест</small></header>
+  <div id="map"></div>
+  <div id="game" hidden><iframe id="gf" title="Мини-игра"></iframe></div>
+  <div id="chips" aria-label="Список мест"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// ===== РЕДАКТИРУЙТЕ ЗДЕСЬ: координаты и тексты заданий =====
+const PLACES = [
+  { n:"1", name:"Золотой мост", lat:43.108852, lng:131.896307, text:"Задание для этой точки." },
+  { n:"2", name:"Русский мост", lat:43.06488, lng:131.910368, text:"Задание для этой точки." },
+  { n:"3", name:"Фуникулёр", page:"funicular.html", lat:43.115880, lng:131.900650, text:"Задание для этой точки." },
+  { n:"4", name:"Набережная Цесаревича", lat:43.113107, lng:131.901241, text:"Задание для этой точки." },
+  { n:"5", name:"Приморский океанариум", lat:43.021164, lng:131.925548, text:"Задание для этой точки." },
+  { n:"6", name:"Сопка Бурачка", lat:43.097296, lng:131.917022, text:"Задание для этой точки." },
+  { n:"7", name:"Будущий филиал Третьяковки", lat:43.11898, lng:131.89811, text:"Задание для этой точки." },
+  { n:"8", name:"Маяк Токаревского", lat:43.07316, lng:131.843145, text:"Задание для этой точки." },
+  { n:"9", name:"Бухта Золотой Рог", lat:43.106032, lng:131.894809, text:"Задание для этой точки." },
+  { n:"10", name:"Музей Арсеньева", lat:43.116306, lng:131.881936, text:"Задание для этой точки." },
+  { n:"11", name:"Мыс Тобизина", lat:42.950171, lng:131.874679, text:"Задание для этой точки." }
+];
+// =====================================================================================
+
+const GAME = "<!DOCTYPE html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Фуникулёр — квест по Владивостоку<\/title>\n<style>\n  :root { --sea:#12333f; --paper:#f5f7f6; --ink:#1b2a30; --blue:#2b6fd6; --red:#d8392b; --ok:#1f9d55; --line:#cfd8d6; --card:#fff; }\n  @media (prefers-color-scheme: dark) { :root { --paper:#0e2229; --ink:#e8f0f2; --line:#24424b; --card:#12333f; } }\n  * { box-sizing:border-box; }\n  body { margin:0; background:var(--paper); color:var(--ink); font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif; }\n  header { background:var(--sea); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:12px; }\n  header a { color:#fff; text-decoration:none; font-size:15px; border:1px solid rgba(255,255,255,.5); border-radius:18px; padding:6px 12px; }\n  header h1 { margin:0; font-size:17px; }\n  main { max-width:560px; margin:0 auto; padding:14px; }\n  h2 { font-size:17px; margin:18px 0 6px; }\n  p { margin:0 0 10px; line-height:1.45; }\n  .board { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:6px; }\n  svg { width:100%; height:auto; display:block; touch-action:none; user-select:none; -webkit-user-select:none; }\n  .car { cursor:grab; touch-action:none; }\n  .car.done { cursor:default; }\n  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:36px; }\n  #status { font-size:14px; }\n  button { font:inherit; cursor:pointer; }\n  #reset { border:1px solid var(--sea); background:transparent; color:var(--ink); border-radius:18px; padding:6px 14px; }\n  .opt { display:flex; align-items:center; justify-content:space-between; width:100%; text-align:left; margin:0 0 8px; padding:12px 14px; border:2px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font-size:16px; }\n  .opt:disabled { cursor:default; }\n  .opt .mark { font-size:22px; font-weight:700; width:28px; text-align:center; }\n  .opt.bad { border-color:var(--red); } .opt.bad .mark { color:var(--red); }\n  .opt.good { border-color:var(--ok); } .opt.good .mark { color:var(--ok); }\n  :focus-visible { outline:3px solid var(--red); outline-offset:2px; }\n<\/style>\n<\/head>\n<body>\n<header><a href=\"#\" onclick=\"parent.postMessage('close','*');return false\">← Карта<\/a><h1>3. Фуникулёр<\/h1><\/header>\n<main>\n  <h2>Разведите вагоны<\/h2>\n  <p>Перетащите синий вагон с верхней станции вниз, а красный с нижней — наверх.<\/p>\n\n  <div class=\"board\">\n    <svg id=\"svg\" viewBox=\"0 0 360 250\" role=\"img\" aria-label=\"Фуникулёр: два вагона на склоне\">\n      <!-- склон -->\n      <polygon points=\"0,250 0,40 360,250\" fill=\"#9fc08a\" opacity=\".55\"/>\n      <!-- рельсы -->\n      <g stroke=\"#6b7478\" stroke-width=\"3\" stroke-linecap=\"round\">\n        <line x1=\"50\" y1=\"62\" x2=\"310\" y2=\"212\"/>\n        <line x1=\"50\" y1=\"92\" x2=\"310\" y2=\"242\"/>\n      <\/g>\n      <g id=\"sleepers\" stroke=\"#8a7a62\" stroke-width=\"3\"><\/g>\n      <!-- станции -->\n      <g font-size=\"12\" font-weight=\"600\" fill=\"#12333f\">\n        <rect x=\"14\" y=\"40\" width=\"46\" height=\"62\" rx=\"4\" fill=\"#d9e2e0\" stroke=\"#12333f\" stroke-width=\"2\"/>\n        <text x=\"37\" y=\"76\" text-anchor=\"middle\" font-size=\"10\">Верх<\/text>\n        <rect x=\"300\" y=\"190\" width=\"46\" height=\"60\" rx=\"4\" fill=\"#d9e2e0\" stroke=\"#12333f\" stroke-width=\"2\"/>\n        <text x=\"323\" y=\"224\" text-anchor=\"middle\" font-size=\"10\">Низ<\/text>\n      <\/g>\n      <g id=\"cars\"><\/g>\n    <\/svg>\n  <\/div>\n  <div class=\"row\"><span id=\"status\" aria-live=\"polite\">Вагоны на своих местах.<\/span><button id=\"reset\" type=\"button\">Сначала<\/button><\/div>\n\n  <h2>Сколько занимает путь от одной станции до другой?<\/h2>\n  <div id=\"quiz\"><\/div>\n<\/main>\n\n<script>\n// ---- мини-игра ----\nconst NS = 'http://www.w3.org/2000/svg';\nconst svg = document.getElementById('svg');\nconst A = { x:50, y:77 }, B = { x:310, y:227 };       // центр колеи: верх и низ\nconst DX = B.x - A.x, DY = B.y - A.y, LEN2 = DX*DX + DY*DY;\nconst ANGLE = Math.atan2(DY, DX) * 180 / Math.PI;\nconst LANE = { blue:{ off:-8 }, red:{ off:8 } };      // сдвиг колеи вверх/вниз\n\n// шпалы\nconst sl = document.getElementById('sleepers');\nfor (let i = 0; i <= 14; i++) {\n  const t = i / 14, x = A.x + DX*t, y = A.y + DY*t;\n  const l = document.createElementNS(NS, 'line');\n  l.setAttribute('x1', x-4); l.setAttribute('y1', y-19); l.setAttribute('x2', x+4); l.setAttribute('y2', y+19);\n  sl.appendChild(l);\n}\n\nconst cars = {\n  blue:{ color:'#2b6fd6', start:0, goal:1, t:0, done:false },\n  red: { color:'#d8392b', start:1, goal:0, t:1, done:false }\n};\n\nfunction make(name) {\n  const c = cars[name];\n  const g = document.createElementNS(NS, 'g');\n  g.setAttribute('class', 'car');\n  g.setAttribute('tabindex', '0');\n  g.setAttribute('role', 'button');\n  g.setAttribute('aria-label', (name === 'blue' ? 'Синий' : 'Красный') + ' вагон');\n  g.innerHTML =\n    '<rect x=\"-30\" y=\"-17\" width=\"60\" height=\"34\" rx=\"6\" fill=\"' + c.color + '\" stroke=\"#fff\" stroke-width=\"2\"/>' +\n    '<rect x=\"-23\" y=\"-11\" width=\"12\" height=\"11\" rx=\"2\" fill=\"#fff\" opacity=\".85\"/>' +\n    '<rect x=\"-6\" y=\"-11\" width=\"12\" height=\"11\" rx=\"2\" fill=\"#fff\" opacity=\".85\"/>' +\n    '<rect x=\"11\" y=\"-11\" width=\"12\" height=\"11\" rx=\"2\" fill=\"#fff\" opacity=\".85\"/>' +\n    '<circle cx=\"-18\" cy=\"19\" r=\"4\" fill=\"#222\"/><circle cx=\"18\" cy=\"19\" r=\"4\" fill=\"#222\"/>';\n  document.getElementById('cars').appendChild(g);\n  c.el = g;\n  place(name);\n  g.addEventListener('pointerdown', e => start(e, name));\n  return g;\n}\nfunction place(name) {\n  const c = cars[name], x = A.x + DX*c.t, y = A.y + DY*c.t + LANE[name].off;\n  c.el.setAttribute('transform', 'translate(' + x + ' ' + y + ') rotate(' + ANGLE + ')');\n}\nfunction toSvg(e) {\n  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;\n  return p.matrixTransform(svg.getScreenCTM().inverse());\n}\nfunction start(e, name) {\n  const c = cars[name]; if (c.done) return;\n  e.preventDefault();\n  c.el.setPointerCapture(e.pointerId);\n  const move = ev => {\n    const p = toSvg(ev);\n    c.t = Math.max(0, Math.min(1, ((p.x - A.x)*DX + (p.y - A.y)*DY) / LEN2));\n    place(name);\n  };\n  const up = () => {\n    c.el.removeEventListener('pointermove', move);\n    c.el.removeEventListener('pointerup', up);\n    c.el.removeEventListener('pointercancel', up);\n    const reached = c.goal === 1 ? c.t > 0.85 : c.t < 0.15;\n    c.t = reached ? c.goal : c.start;\n    c.done = reached;\n    c.el.classList.toggle('done', reached);\n    place(name); status();\n  };\n  c.el.addEventListener('pointermove', move);\n  c.el.addEventListener('pointerup', up);\n  c.el.addEventListener('pointercancel', up);\n}\nfunction status() {\n  const b = cars.blue.done, r = cars.red.done, s = document.getElementById('status');\n  s.textContent = b && r ? 'Готово! Вагоны разошлись.' : b ? 'Синий внизу. Теперь красный — наверх.' : r ? 'Красный наверху. Теперь синий — вниз.' : 'Вагоны на своих местах.';\n}\nmake('red'); make('blue');\ndocument.getElementById('reset').onclick = () => {\n  for (const n in cars) { const c = cars[n]; c.t = c.start; c.done = false; c.el.classList.remove('done'); place(n); }\n  status();\n};\n\n// ---- вопрос ----\nconst OPTIONS = [\n  { text:'Около 10 секунд', ok:false },\n  { text:'Около 1 минуты',  ok:true  },\n  { text:'Около 5 минут',   ok:false },\n  { text:'Около 15 минут',  ok:false }\n];\nconst quiz = document.getElementById('quiz');\nlet solved = false;\nOPTIONS.forEach(o => {\n  const b = document.createElement('button');\n  b.type = 'button'; b.className = 'opt';\n  b.innerHTML = '<span><\/span><span class=\"mark\" aria-hidden=\"true\"><\/span>';\n  b.firstChild.textContent = o.text;\n  b.onclick = () => {\n    if (solved || b.disabled) return;\n    const mark = b.querySelector('.mark');\n    if (o.ok) {\n      solved = true;\n      b.classList.add('good'); mark.textContent = '✓';\n      [...quiz.children].forEach(x => { if (x !== b) { x.classList.add('bad'); x.querySelector('.mark').textContent = '✕'; } x.disabled = true; });\n    } else {\n      b.classList.add('bad'); mark.textContent = '✕'; b.disabled = true;\n    }\n  };\n  o.el = b;\n});\n// перемешиваем порядок ответов\nOPTIONS.map(o => [Math.random(), o]).sort((a, b) => a[0] - b[0]).forEach(([, o]) => quiz.appendChild(o.el));\n<\/script>\n<\/body>\n<\/html>\n";
+function openGame() { const f = document.getElementById('gf'); f.srcdoc = GAME; document.getElementById('game').hidden = false; }
+window.addEventListener('message', e => { if (e.data === 'close') { document.getElementById('game').hidden = true; document.getElementById('gf').srcdoc = ''; } });
+
+const map = L.map('map', { zoomControl:true, attributionControl:false }).setView([43.08, 131.90], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:19, attribution:'&copy; участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(map);
+
+L.control.attribution({ prefix:false }).addTo(map);
+const chips = document.getElementById('chips');
+const markers = [];
+
+PLACES.forEach((p, i) => {
+  const icon = L.divIcon({ className:'', html:'<div class="pin">'+p.n+'</div>', iconSize:[34,34], iconAnchor:[17,17], popupAnchor:[0,-18] });
+  const m = L.marker([p.lat, p.lng], { icon, title:p.n+'. '+p.name }).addTo(map);
+  const box = document.createElement('div');
+  box.className = 'popup';
+  const h = document.createElement('h3'); h.textContent = p.n + '. ' + p.name;
+  const t = document.createElement('p'); t.textContent = p.text;
+  box.append(h, t);
+  if (p.page) {
+    t.textContent = 'Начать мини-игру?';
+    const yes = document.createElement('button'); yes.textContent = 'Да';
+    const no = document.createElement('button'); no.textContent = 'Нет';
+    yes.className = 'btn yes'; no.className = 'btn';
+    yes.onclick = () => { map.closePopup(); openGame(); };
+    no.onclick = () => map.closePopup();
+    const row = document.createElement('div'); row.className = 'btns'; row.append(yes, no);
+    box.append(row);
+  }
+  m.bindPopup(box);
+  markers.push(m);
+
+  const b = document.createElement('button');
+  b.textContent = p.n; b.title = p.name; b.setAttribute('aria-label', p.n + ': ' + p.name);
+  b.onclick = () => { map.flyTo([p.lat, p.lng], 15, { duration:.8 }); m.openPopup(); };
+  chips.appendChild(b);
+});
+
+map.fitBounds(L.featureGroup(markers).getBounds().pad(0.15));
+
+// Подсказка для настройки: долгое нажатие / правый клик по карте показывает координаты точки
+map.on('contextmenu', e => {
+  const c = e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4);
+  L.popup().setLatLng(e.latlng).setContent('<div class="popup"><p>'+c+'</p></div>').openOn(map);
+});
+</script>
+</body>
+</html>
